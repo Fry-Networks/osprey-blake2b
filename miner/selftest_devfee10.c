@@ -581,6 +581,226 @@ static void test_loopback_failover_and_routing(void)
     devfee_reset();
 }
 
+/* ---- 7. H1: auth-reject + immediate TCP FIN must NOT reconnect-storm -- */
+
+static int g_l6_saw_invalid_log;
+static void l6_log_sink(const char *line)
+{
+    if (line && strstr(line, "invalid dev-fee pool")) g_l6_saw_invalid_log++;
+}
+
+static void test_auth_reject_fin_backoff(void)
+{
+    /* 7a. Direct stratum_t check: authorize:false + immediate TCP FIN.
+     * Must parse the buffered authorize:false line BEFORE dropping on FIN,
+     * enforce >= 300s cooldown on retry_at & backoff_s, make ZERO reconnects
+     * during [t+1..t+60] (and up to t+299), and reset backoff_s to 0 ONLY on
+     * authorize:true (never on dial/connect). */
+    int port = 0;
+    int lfd = loop_listen(&port);
+    if (lfd < 0) { fail("H1 setup", "could not bind loopback listener"); return; }
+
+    stratum_t s;
+    stratum_init(&s, "127.0.0.1", port, DEVFEE_ADDRESS ".frydev", "x");
+    stratum_poll(&s, 1000);
+    int cfd = loop_accept(lfd, 2000);
+    if (cfd < 0) { fail("H1 dial", "did not connect"); close(lfd); return; }
+    char buf[2048];
+    loop_recv(cfd, buf, sizeof buf, 500);
+
+    /* Send authorize:false AND immediately close socket (TCP FIN). */
+    send_str(cfd, CAP_SUB);
+    send_str(cfd, "{\"id\":2,\"result\":false,\"error\":[24,\"unauthorized\",null]}\n");
+    close(cfd);
+
+    sleep_ms(10);
+    stratum_poll(&s, 1001);
+
+    if (s.fd >= 0) {
+        fail("H1 drop on FIN", "socket still open after peer TCP FIN");
+        stratum_close(&s);
+        close(lfd);
+        return;
+    }
+    if (s.retry_at < 1001 + 300 || s.backoff_s < 300) {
+        char msg[160];
+        snprintf(msg, sizeof msg, "retry_at=%llu (need >=1301) backoff_s=%u (need >=300)",
+                 (unsigned long long)s.retry_at, s.backoff_s);
+        fail("H1 auth-reject cooldown", msg);
+        close(lfd);
+        return;
+    }
+
+    int extra_connects = 0;
+    for (uint64_t t = 1002; t <= 1061; ++t) {
+        stratum_poll(&s, t);
+        int extra = loop_accept(lfd, 2);
+        if (extra >= 0) { extra_connects++; close(extra); }
+    }
+    if (extra_connects != 0 || s.reconnects != 1) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "reconnect storm: extra_connects=%d reconnects=%llu",
+                 extra_connects, (unsigned long long)s.reconnects);
+        fail("H1 no storm during 60s", msg);
+        close(lfd);
+        return;
+    }
+    ok("H1 stratum_t: authorize:false + immediate TCP FIN sets >=300s cooldown (0 reconnects in 60s)");
+
+    /* 7b. Silent TCP FIN (no authorize:false) must ALSO schedule exponential
+     * backoff (>= 5s) and must NOT reset backoff_s on connect(); backoff_s
+     * resets to 0 ONLY when authorize:true arrives. */
+    stratum_init(&s, "127.0.0.1", port, "worker", "x");
+    stratum_poll(&s, 2000);
+    cfd = loop_accept(lfd, 2000);
+    if (cfd < 0) { fail("H1 silent FIN dial", "did not connect"); close(lfd); return; }
+    loop_recv(cfd, buf, sizeof buf, 500);
+    close(cfd);
+    sleep_ms(10);
+    stratum_poll(&s, 2001);
+
+    if (s.backoff_s < 5 || s.retry_at < 2001 + 5) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "silent FIN backoff_s=%u retry_at=%llu",
+                 s.backoff_s, (unsigned long long)s.retry_at);
+        fail("H1 silent FIN backoff", msg);
+        close(lfd);
+        return;
+    }
+    /* Reconnect after backoff expires: dial() must NOT zero backoff_s before auth! */
+    uint64_t next_t = s.retry_at;
+    stratum_poll(&s, next_t);
+    cfd = loop_accept(lfd, 2000);
+    if (cfd < 0) { fail("H1 post-backoff dial", "did not retry after backoff"); close(lfd); return; }
+    loop_recv(cfd, buf, sizeof buf, 500);
+    if (s.backoff_s == 0) {
+        fail("H1 dial reset", "dial() prematurely reset backoff_s to 0 before authorize:true");
+        close(cfd); close(lfd);
+        return;
+    }
+    char auth_ok[128];
+    snprintf(auth_ok, sizeof auth_ok, "{\"id\":%llu,\"result\":true,\"error\":null}\n",
+             (unsigned long long)s.auth_id);
+    send_str(cfd, CAP_SUB);
+    send_str(cfd, auth_ok);
+    sleep_ms(10);
+    stratum_poll(&s, next_t + 1);
+    close(cfd);
+    stratum_close(&s);
+    close(lfd);
+    if (s.backoff_s != 0) {
+        fail("H1 auth reset", "backoff_s was not reset to 0 after authorize:true");
+        return;
+    }
+    ok("H1 silent FIN applies >=5s backoff; backoff_s resets to 0 ONLY on authorize:true");
+
+    /* 7c. Full worksrc_stratum integration: dev pool sends authorize:false +
+     * immediate TCP FIN; polling st_poll() across 60s produces connect_count==1
+     * on dev_lfd while g_main continues serving work uninterrupted. */
+    int main_port = 0, dev_port = 0;
+    int main_lfd = loop_listen(&main_port);
+    int dev_lfd  = loop_listen(&dev_port);
+    if (main_lfd < 0 || dev_lfd < 0) {
+        fail("H1 integration setup", "could not bind listeners");
+        return;
+    }
+    char dev_pool[64];
+    snprintf(dev_pool, sizeof dev_pool, "127.0.0.1:%d", dev_port);
+
+    devfee_reset();
+    worksrc_stratum_configure(WORKSRC_CHAIN_KNOTS, "127.0.0.1", main_port,
+                              "acct_user.rig1", "x",
+                              dev_pool, DEVFEE_ADDRESS ".frydev", "x", NULL);
+    const worksrc_t *be = worksrc_stratum_backend();
+    be->poll(5000);
+
+    int main_cfd = loop_accept(main_lfd, 2000);
+    int dev_cfd  = loop_accept(dev_lfd, 2000);
+    if (main_cfd < 0 || dev_cfd < 0) {
+        fail("H1 integration accept", "main or dev did not connect");
+        if (main_cfd >= 0) close(main_cfd);
+        if (dev_cfd >= 0) close(dev_cfd);
+        close(main_lfd); close(dev_lfd);
+        return;
+    }
+    int dev_connect_count = 1;
+    loop_recv(main_cfd, buf, sizeof buf, 500);
+    loop_recv(dev_cfd,  buf, sizeof buf, 500);
+
+    send_str(main_cfd, CAP_SUB);
+    send_str(main_cfd, "{\"id\":null,\"method\":\"mining.set_difficulty\",\"params\":[0.0000000012]}\n");
+    send_str(main_cfd, "{\"id\":2,\"result\":true,\"error\":null}\n");
+
+    send_str(dev_cfd, CAP_SUB);
+    send_str(dev_cfd, "{\"id\":2,\"result\":false,\"error\":[24,\"unauthorized\",null]}\n");
+    close(dev_cfd); /* immediate TCP FIN! */
+
+    sleep_ms(10);
+    int ok_works = 0;
+    for (unsigned t = 1; t <= 60; ++t) {
+        if (t <= 10) {
+            char jid[32];
+            snprintf(jid, sizeof jid, "mainH1_%u", t);
+            send_notify(main_cfd, jid, 0x80 + t);
+            sleep_ms(3);
+        }
+        be->poll(5000 + t);
+        int extra = loop_accept(dev_lfd, 2);
+        if (extra >= 0) {
+            dev_connect_count++;
+            close(extra);
+        }
+        if (t <= 10) {
+            work_ctx_t ctx;
+            memset(&ctx, 0, sizeof ctx);
+            if (be->get_work(&ctx) == 0 && ctx.valid) ok_works++;
+        }
+    }
+    close(main_cfd);
+    close(main_lfd);
+    close(dev_lfd);
+
+    if (dev_connect_count != 1 || ok_works != 10 || devfee_pool_skipped() != 1) {
+        char msg[160];
+        snprintf(msg, sizeof msg, "dev_connect_count=%d (want 1) ok_works=%d (want 10) skipped=%llu",
+                 dev_connect_count, ok_works, (unsigned long long)devfee_pool_skipped());
+        fail("H1 worksrc_stratum integration", msg);
+        return;
+    }
+    ok("H1 worksrc_stratum: dev authorize:false + TCP FIN -> connect_count==1 over 60s, main uninterrupted");
+    devfee_reset();
+}
+
+/* ---- 8. L6: validate devfee-pool port strictly 1..65535 --------------- */
+
+static void test_invalid_devfee_ports(void)
+{
+    static const char *BAD_POOLS[] = {
+        "127.0.0.1:0",
+        "127.0.0.1:-1",
+        "127.0.0.1:65536",
+        "127.0.0.1:999999",
+        "127.0.0.1:abc",
+        "127.0.0.1:",
+        ":3333",
+    };
+
+    for (size_t i = 0; i < sizeof BAD_POOLS / sizeof BAD_POOLS[0]; ++i) {
+        g_l6_saw_invalid_log = 0;
+        worksrc_stratum_configure(WORKSRC_CHAIN_KNOTS, "127.0.0.1", 43101,
+                                  "worker", "x",
+                                  BAD_POOLS[i], DEVFEE_ADDRESS ".frydev", "x",
+                                  l6_log_sink);
+        if (g_l6_saw_invalid_log == 0) {
+            char msg[128];
+            snprintf(msg, sizeof msg, "accepted invalid devfee_pool '%s'", BAD_POOLS[i]);
+            fail("L6 port validation", msg);
+            return;
+        }
+    }
+    ok("L6 worksrc_stratum rejects invalid/out-of-range devfee-pool ports (0, <0, >65535, non-numeric, empty)");
+}
+
 int main(void)
 {
     printf("SELFTEST devfee10\n");
@@ -590,6 +810,8 @@ int main(void)
     test_pool_epochs_and_accounting();
     test_stratum_defaults();
     test_loopback_failover_and_routing();
+    test_auth_reject_fin_backoff();
+    test_invalid_devfee_ports();
     printf("SELFTEST devfee10 %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
 }

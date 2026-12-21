@@ -17,9 +17,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#define BACKOFF_MIN_S 2
-#define BACKOFF_MAX_S 120
-#define DNS_TIMEOUT_MS 4000
+#define BACKOFF_MIN_S         5
+#define BACKOFF_MAX_S         300
+#define BACKOFF_AUTH_REJECT_S 300
+#define DNS_TIMEOUT_MS        4000
 
 /* ------------------------------------------------------------------ log */
 
@@ -282,11 +283,20 @@ uint64_t stratum_target_top64(const stratum_t *s)
 
 /* ------------------------------------------------------------------ socket */
 
-static void drop(stratum_t *s, const char *why)
+static void schedule_backoff(stratum_t *s, uint64_t now)
+{
+    s->backoff_s = s->backoff_s ? (s->backoff_s * 2) : BACKOFF_MIN_S;
+    if (s->backoff_s > BACKOFF_MAX_S) s->backoff_s = BACKOFF_MAX_S;
+    uint64_t next = now + s->backoff_s;
+    if (s->retry_at < next) s->retry_at = next;
+}
+
+static void drop(stratum_t *s, const char *why, int apply_backoff)
 {
     if (s->fd >= 0) { close(s->fd); s->fd = -1; }
     s->subscribed = s->authorized = s->have_job = 0;
     s->rx_len = 0;
+    if (apply_backoff) schedule_backoff(s, s->last_now);
     if (why && *why) {
         snprintf(s->last_error, sizeof s->last_error, "%s", why);
         slog("stratum: disconnected (%s)", why);
@@ -302,7 +312,7 @@ static int send_line(stratum_t *s, const char *line)
         ssize_t n = send(s->fd, line + off, len - off, MSG_NOSIGNAL);
         if (n > 0) { off += (size_t)n; continue; }
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
-        drop(s, "send failed");
+        drop(s, "send failed", 1);
         return -1;
     }
     return 0;
@@ -310,6 +320,7 @@ static int send_line(stratum_t *s, const char *line)
 
 static void dial(stratum_t *s, uint64_t now)
 {
+    s->last_now = now;
     if (now < s->retry_at) return;
 
     /* One-time redirect from a prior client.reconnect. Consumed here,
@@ -345,9 +356,7 @@ static void dial(stratum_t *s, uint64_t now)
             if (addr == s->addr) s->addr[0] = '\0';
             snprintf(s->last_error, sizeof s->last_error, "%s", err);
             slog("stratum: %s", err);
-            s->backoff_s = s->backoff_s ? (s->backoff_s * 2) : BACKOFF_MIN_S;
-            if (s->backoff_s > BACKOFF_MAX_S) s->backoff_s = BACKOFF_MAX_S;
-            s->retry_at = now + s->backoff_s;
+            schedule_backoff(s, now);
             return;
         }
         slog("stratum: %s resolves to %s", host, addr);
@@ -401,9 +410,7 @@ static void dial(stratum_t *s, uint64_t now)
                  "connect %.120s:%d: %s", host, port, strerror(errno));
         slog("stratum: %s", s->last_error);
         close(fd);
-        s->backoff_s = s->backoff_s ? (s->backoff_s * 2) : BACKOFF_MIN_S;
-        if (s->backoff_s > BACKOFF_MAX_S) s->backoff_s = BACKOFF_MAX_S;
-        s->retry_at = now + s->backoff_s;
+        schedule_backoff(s, now);
         return;
     }
 
@@ -411,9 +418,12 @@ static void dial(stratum_t *s, uint64_t now)
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
 
+    /* Do NOT clear s->backoff_s on TCP connect: an account-based pool that
+     * accepts TCP and immediately rejects mining.authorize + closes with FIN
+     * would otherwise spin in a zero-backoff reconnect storm. backoff_s clears
+     * only once mining.authorize returns true. */
     s->fd = fd;
     s->rx_len = 0;
-    s->backoff_s = 0;
     s->reconnects++;
     slog("stratum: connected to %s:%d (%s)", host, port, addr);
 
@@ -543,6 +553,7 @@ static void on_notify(stratum_t *s, const char *params)
 
 static void on_line(stratum_t *s, const char *line, uint64_t now)
 {
+    s->last_now = now;
     const char *meth = js_get(line, "method");
     if (meth) {
         char m[64];
@@ -598,10 +609,11 @@ static void on_line(stratum_t *s, const char *line, uint64_t now)
                 s->retry_at          = now + (uint64_t)wait;
                 slog("stratum: client.reconnect to %s:%d in %.0fs",
                      s->reconnect_host, s->reconnect_port, wait);
+                drop(s, "pool asked us to reconnect", 0);
             } else {
                 slog("stratum: client.reconnect with no usable host, reconnecting to configured pool");
+                drop(s, "pool asked us to reconnect", 1);
             }
-            drop(s, "pool asked us to reconnect");
         }
         return;
     }
@@ -619,9 +631,17 @@ static void on_line(stratum_t *s, const char *line, uint64_t now)
     }
     if (id == s->auth_id) {
         s->authorized = (res && js_true(res));
-        slog("stratum: authorize %s", s->authorized ? "OK" : "REJECTED");
-        if (!s->authorized) snprintf(s->last_error, sizeof s->last_error,
-                                     "pool rejected worker %s", s->worker);
+        if (s->authorized) {
+            s->backoff_s = 0;
+            slog("stratum: authorize OK");
+        } else {
+            if (s->backoff_s < BACKOFF_AUTH_REJECT_S) s->backoff_s = BACKOFF_AUTH_REJECT_S;
+            uint64_t cooldown_until = now + BACKOFF_AUTH_REJECT_S;
+            if (s->retry_at < cooldown_until) s->retry_at = cooldown_until;
+            slog("stratum: authorize REJECTED (cooldown %us)", BACKOFF_AUTH_REJECT_S);
+            snprintf(s->last_error, sizeof s->last_error,
+                     "pool rejected worker %s", s->worker);
+        }
         return;
     }
     if (id == s->suggest_diff_id) {
@@ -670,28 +690,34 @@ void stratum_init(stratum_t *s, const char *host, int port,
 
 void stratum_poll(stratum_t *s, uint64_t now)
 {
+    s->last_now = now;
     if (s->fd < 0) { dial(s, now); return; }
 
+    int peer_closed = 0;
     for (;;) {
         if (s->rx_len + 1 >= sizeof s->rx) {
             /* No newline in a full buffer means the peer is not speaking
              * line-delimited JSON at us; keeping the bytes would only wedge
              * the parser permanently. */
-            drop(s, "rx overflow with no line terminator");
+            drop(s, "rx overflow with no line terminator", 1);
             return;
         }
         ssize_t n = recv(s->fd, s->rx + s->rx_len, sizeof s->rx - s->rx_len - 1, 0);
-        if (n == 0) { drop(s, "pool closed the connection"); return; }
+        if (n == 0) { peer_closed = 1; break; }
         if (n < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) break;
             if (errno == EINTR) continue;
-            drop(s, strerror(errno));
+            drop(s, strerror(errno), 1);
             return;
         }
         s->rx_len += (size_t)n;
         s->rx[s->rx_len] = '\0';
     }
 
+    /* Dispatch every complete line already buffered BEFORE dropping on peer
+     * EOF. An account-based pool commonly sends {"id":2,"result":false,...}
+     * followed immediately by TCP FIN; processing the buffered line first lets
+     * on_line() observe the auth rejection and apply BACKOFF_AUTH_REJECT_S. */
     char *start = s->rx;
     char *nl;
     while ((nl = memchr(start, '\n', (size_t)((s->rx + s->rx_len) - start))) != NULL) {
@@ -704,6 +730,10 @@ void stratum_poll(stratum_t *s, uint64_t now)
     memmove(s->rx, start, left);
     s->rx_len = left;
     s->rx[left] = '\0';
+
+    if (peer_closed) {
+        drop(s, "pool closed the connection", 1);
+    }
 }
 
 int stratum_ready(const stratum_t *s)
@@ -734,6 +764,6 @@ int stratum_submit(stratum_t *s, const char *job_id,
     return 0;
 }
 
-void stratum_close(stratum_t *s) { drop(s, NULL); }
+void stratum_close(stratum_t *s) { drop(s, NULL, 0); }
 
 void stratum_test_feed(stratum_t *s, const char *line, uint64_t now) { on_line(s, line, now); }

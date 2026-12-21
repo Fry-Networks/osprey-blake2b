@@ -82,6 +82,7 @@ typedef struct {
     /* ---- reconnection ---- */
     unsigned backoff_s;               /* current exponential backoff */
     uint64_t retry_at;                /* wall-clock second to try again */
+    uint64_t last_now;                /* most recent caller-supplied timestamp */
 
     /* One-time redirect from client.reconnect. Consumed by the NEXT dial only --
      * see dial()'s own comment for why this must not become sticky. The wait is

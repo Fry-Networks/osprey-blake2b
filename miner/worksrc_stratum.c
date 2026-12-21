@@ -83,14 +83,26 @@ void worksrc_stratum_configure(worksrc_chain_t chain,
     g_dev_configured = 0;
     if (devfee_pool && *devfee_pool && devfee_worker && *devfee_worker) {
         char h[192];
-        int  p = port;
+        long p = port;
+        int  port_ok = 1;
         snprintf(h, sizeof h, "%s", devfee_pool);
         char *colon = strrchr(h, ':');
-        if (colon) { *colon = '\0'; p = atoi(colon + 1); }
-        stratum_init(&g_dev, h, p, devfee_worker,
-                     devfee_password && *devfee_password ? devfee_password : "x");
-        g_dev_configured = 1;
-        wlog("stratum: dev-fee session configured (%s:%d)", h, p);
+        if (colon) {
+            *colon = '\0';
+            char *endp = NULL;
+            p = strtol(colon + 1, &endp, 10);
+            if (!colon[1] || !endp || *endp != '\0') port_ok = 0;
+        }
+        if (!h[0] || !port_ok || p < 1 || p > 65535) {
+            wlog("stratum: invalid dev-fee pool '%s' (port must be 1..65535) -- "
+                 "disabling dev-fee session; %d%% epoch will be counted and skipped",
+                 devfee_pool, DEVFEE_PERCENT);
+        } else {
+            stratum_init(&g_dev, h, (int)p, devfee_worker,
+                         devfee_password && *devfee_password ? devfee_password : "x");
+            g_dev_configured = 1;
+            wlog("stratum: dev-fee session configured (%s:%d)", h, (int)p);
+        }
     } else {
         wlog("stratum: no dev-fee pool configured -- the %d%% epoch will be "
              "counted and reported, not redirected", DEVFEE_PERCENT);
