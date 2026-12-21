@@ -216,6 +216,11 @@ make -C miner host && ./miner/blake2b_host --selftest stratum
 # Standalone 10% (1-in-10) dev-fee & loopback failover verification suite.
 make -C miner test-devfee10
 
+# 5-configuration 10% dev-fee matrix (Solo GBT coinbase, address-based Stratum,
+# account-based Stratum + lazy fallback dev pool + devfee_pool_skipped,
+# explicit --devfee-pool override, and pool failover/reconnect stability).
+make -C miner test-devfee-matrix
+
 # End-to-end against a local reference pool. The production pool pins share
 # difficulty at 4096, where a software grind would take days, so correctness is
 # proven against a fixture that grades with an independent oracle.
@@ -241,13 +246,21 @@ How it works:
   a separate Stratum session. When `--devfee-pool` is not explicitly supplied,
   the miner defaults to the operator's configured pool `host:port` using Fry
   Networks' public payout address (`<address>.frydev`). On account-based pools
-  that reject wallet authentication, the dev session remains unauthorized, the
-  epoch is recorded in `devfee_pool_skipped` in `status.json`, and mining falls
-  back immediately to the operator's session with zero disruption.
+  that reject wallet authentication, the primary dev session enters a 300 s
+  cooldown (preventing reconnect storms); if an optional fallback dev pool is
+  configured via `--devfee-fallback-pool HOST:PORT` (or
+  `OSPREY_DEVFEE_FALLBACK_POOL`), it activates lazily to serve dev epochs. If no
+  fallback is configured or the fallback is unreachable, the epoch is recorded
+  in `devfee_pool_skipped` in `status.json` and mining falls back immediately to
+  the operator's session with zero disruption.
+- **Time-share vs on-chain payout:** The 1-in-10 cadence allocates 10% of
+  work-push epochs (time-share). Realized on-chain pool payout share naturally
+  varies around this allocation due to pool luck, vardiff tuning, PPLNS/PPS
+  settlement rules, and any `devfee_pool_skipped` epochs.
 - **Full observability:** `status.json` publishes `devfee_percent`,
   `devfee_active`, `devfee_templates_total`, `devfee_templates_dev`,
-  `devfee_pool_jobs`, `devfee_pool_dev_jobs`, `devfee_pool_skipped`, and
-  `devfee_pool_shares`.
+  `devfee_pool_jobs`, `devfee_pool_dev_jobs`, `devfee_pool_fallback_jobs`,
+  `devfee_pool_skipped`, and `devfee_pool_shares`.
 
 ## Osprey E300 N2.0.30 Deployment
 

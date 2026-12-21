@@ -60,7 +60,17 @@ selftest_devfee10_host: $(DEVFEE_TEST_SRC) $(HDR)
 test-devfee10: selftest_devfee10_host
 	./selftest_devfee10_host
 
-clean:
-	rm -f blake2b blake2b_host siacoin siacoin_host selftest_devfee10_host
+DEVFEE_MATRIX_SRC := selftest_devfee_matrix.c devfee.c bech32.c coinbase.c \
+                     stratum.c sia_stratum.c worksrc.c worksrc_stratum.c \
+                     work_item.c sha256.c blake2b.c dns.c
 
-.PHONY: all host golden test-devfee10 clean
+selftest_devfee_matrix_host: $(DEVFEE_MATRIX_SRC) $(HDR)
+	$(HOSTCC) $(CFLAGS) -o $@ $(DEVFEE_MATRIX_SRC) -pthread
+
+test-devfee-matrix: selftest_devfee_matrix_host
+	./selftest_devfee_matrix_host
+
+clean:
+	rm -f blake2b blake2b_host siacoin siacoin_host selftest_devfee10_host selftest_devfee_matrix_host
+
+.PHONY: all host golden test-devfee10 test-devfee-matrix clean

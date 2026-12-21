@@ -75,7 +75,7 @@ typedef struct {
     double   difficulty;
     stratum_job_t job;
     int      have_job;
-    int      subscribed, authorized;
+    int      subscribed, authorized, auth_rejected;
 
     uint64_t next_id, sub_id, auth_id, suggest_diff_id;
 

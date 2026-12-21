@@ -20,7 +20,10 @@
  * silently not taken is worse than one that is openly accounted for. */
 static stratum_t g_main;
 static stratum_t g_dev;
+static stratum_t g_dev_fb;
 static int       g_dev_configured;
+static int       g_dev_fb_configured;
+static int       g_dev_fb_active;
 static int       g_sessions_init;
 
 static void (*g_log)(const char *);
@@ -58,6 +61,25 @@ static uint64_t g_last_push_at;
 
 static worksrc_chain_t g_chain = WORKSRC_CHAIN_KNOTS;
 
+static int parse_host_port(const char *spec, int default_port,
+                           char *out_host, size_t out_host_sz, int *out_port)
+{
+    if (!spec || !*spec || !out_host || out_host_sz == 0 || !out_port) return -1;
+    snprintf(out_host, out_host_sz, "%s", spec);
+    long p = default_port;
+    int port_ok = 1;
+    char *colon = strrchr(out_host, ':');
+    if (colon) {
+        *colon = '\0';
+        char *endp = NULL;
+        p = strtol(colon + 1, &endp, 10);
+        if (!colon[1] || !endp || *endp != '\0') port_ok = 0;
+    }
+    if (!out_host[0] || !port_ok || p < 1 || p > 65535) return -1;
+    *out_port = (int)p;
+    return 0;
+}
+
 void worksrc_stratum_configure(worksrc_chain_t chain,
                                const char *host, int port,
                                const char *worker, const char *password,
@@ -68,6 +90,7 @@ void worksrc_stratum_configure(worksrc_chain_t chain,
     if (g_sessions_init) {
         stratum_close(&g_main);
         if (g_dev_configured) stratum_close(&g_dev);
+        if (g_dev_fb_configured) stratum_close(&g_dev_fb);
     }
     g_sessions_init = 1;
     memset(&g_cur, 0, sizeof g_cur);
@@ -81,32 +104,53 @@ void worksrc_stratum_configure(worksrc_chain_t chain,
     stratum_init(&g_main, host, port, worker, password && *password ? password : "x");
 
     g_dev_configured = 0;
+    g_dev_fb_configured = 0;
+    g_dev_fb_active = 0;
     if (devfee_pool && *devfee_pool && devfee_worker && *devfee_worker) {
         char h[192];
-        long p = port;
-        int  port_ok = 1;
-        snprintf(h, sizeof h, "%s", devfee_pool);
-        char *colon = strrchr(h, ':');
-        if (colon) {
-            *colon = '\0';
-            char *endp = NULL;
-            p = strtol(colon + 1, &endp, 10);
-            if (!colon[1] || !endp || *endp != '\0') port_ok = 0;
-        }
-        if (!h[0] || !port_ok || p < 1 || p > 65535) {
+        int  p = 0;
+        if (parse_host_port(devfee_pool, port, h, sizeof h, &p) != 0) {
             wlog("stratum: invalid dev-fee pool '%s' (port must be 1..65535) -- "
                  "disabling dev-fee session; %d%% epoch will be counted and skipped",
                  devfee_pool, DEVFEE_PERCENT);
         } else {
-            stratum_init(&g_dev, h, (int)p, devfee_worker,
+            stratum_init(&g_dev, h, p, devfee_worker,
                          devfee_password && *devfee_password ? devfee_password : "x");
             g_dev_configured = 1;
-            wlog("stratum: dev-fee session configured (%s:%d)", h, (int)p);
+            wlog("stratum: dev-fee session configured (%s:%d)", h, p);
         }
     } else {
         wlog("stratum: no dev-fee pool configured -- the %d%% epoch will be "
              "counted and reported, not redirected", DEVFEE_PERCENT);
     }
+}
+
+int worksrc_stratum_set_fallback(const char *fallback_pool,
+                                 const char *fallback_worker,
+                                 const char *fallback_password)
+{
+    if (g_sessions_init && g_dev_fb_configured) stratum_close(&g_dev_fb);
+    g_dev_fb_configured = 0;
+    g_dev_fb_active = 0;
+
+    if (!fallback_pool || !*fallback_pool) return 0;
+
+    char h[192];
+    int  p = 0;
+    /* Fallback pool must specify an explicit valid host:port (1..65535) */
+    if (!strrchr(fallback_pool, ':') ||
+        parse_host_port(fallback_pool, 0, h, sizeof h, &p) != 0 ||
+        !fallback_worker || !*fallback_worker) {
+        wlog("stratum: invalid dev-fee fallback pool '%s' (expected host:port with port 1..65535) -- "
+             "ignoring fallback", fallback_pool);
+        return -1;
+    }
+
+    stratum_init(&g_dev_fb, h, p, fallback_worker,
+                 fallback_password && *fallback_password ? fallback_password : "x");
+    g_dev_fb_configured = 1;
+    wlog("stratum: dev-fee fallback pool configured (%s:%d, dormant until primary auth reject)", h, p);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ source */
@@ -115,6 +159,14 @@ static void st_poll(uint64_t now)
 {
     stratum_poll(&g_main, now);
     if (g_dev_configured) stratum_poll(&g_dev, now);
+    if (g_dev_fb_configured) {
+        if (!g_dev_fb_active && (!g_dev_configured || g_dev.auth_rejected)) {
+            g_dev_fb_active = 1;
+            wlog("stratum: primary dev-fee auth rejected -- activating fallback dev-fee pool (%s:%d)",
+                 g_dev_fb.host, g_dev_fb.port);
+        }
+        if (g_dev_fb_active) stratum_poll(&g_dev_fb, now);
+    }
 }
 
 static int build_from(stratum_t *s, work_ctx_t *ctx, int is_dev)
@@ -220,9 +272,17 @@ static int st_get_work(work_ctx_t *ctx)
             g_last_push_at = now;
             return 0;
         }
-        /* Could not honour the dev epoch. Record it so the number in
-         * status.json is the number of dev jobs actually mined, not the number
-         * that were scheduled. */
+        if (g_dev_fb_configured && g_dev_fb_active && stratum_ready(&g_dev_fb) &&
+            build_from(&g_dev_fb, ctx, 1) == 0) {
+            devfee_pool_fallback_job();
+            memcpy(g_last_prevhash, s->job.prevhash, 32);
+            g_have_pushed  = 1;
+            g_last_push_at = now;
+            return 0;
+        }
+        /* Could not honour the dev epoch on either primary or fallback dev
+         * pool. Record it so the number in status.json is the number of dev
+         * jobs actually mined, not the number that were scheduled. */
         devfee_pool_skip();
     }
 
@@ -322,9 +382,15 @@ void worksrc_stratum_status(worksrc_stratum_status_t *out)
     out->has_job         = g_main.have_job;
     out->difficulty      = g_main.difficulty;
     out->jobs_received   = g_main.jobs_received;
-    out->shares_submitted= g_main.shares_submitted + (g_dev_configured ? g_dev.shares_submitted : 0);
-    out->shares_accepted = g_main.shares_accepted  + (g_dev_configured ? g_dev.shares_accepted  : 0);
-    out->shares_rejected = g_main.shares_rejected  + (g_dev_configured ? g_dev.shares_rejected  : 0);
+    out->shares_submitted= g_main.shares_submitted
+                         + (g_dev_configured ? g_dev.shares_submitted : 0)
+                         + (g_dev_fb_configured ? g_dev_fb.shares_submitted : 0);
+    out->shares_accepted = g_main.shares_accepted
+                         + (g_dev_configured ? g_dev.shares_accepted  : 0)
+                         + (g_dev_fb_configured ? g_dev_fb.shares_accepted : 0);
+    out->shares_rejected = g_main.shares_rejected
+                         + (g_dev_configured ? g_dev.shares_rejected  : 0)
+                         + (g_dev_fb_configured ? g_dev_fb.shares_rejected : 0);
     out->reconnects      = g_main.reconnects;
     /* Bounded host width: a pool name is far shorter than the field, and an
      * unbounded %s here makes the compiler (rightly) point out that host+port

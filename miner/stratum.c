@@ -632,9 +632,11 @@ static void on_line(stratum_t *s, const char *line, uint64_t now)
     if (id == s->auth_id) {
         s->authorized = (res && js_true(res));
         if (s->authorized) {
+            s->auth_rejected = 0;
             s->backoff_s = 0;
             slog("stratum: authorize OK");
         } else {
+            s->auth_rejected = 1;
             if (s->backoff_s < BACKOFF_AUTH_REJECT_S) s->backoff_s = BACKOFF_AUTH_REJECT_S;
             uint64_t cooldown_until = now + BACKOFF_AUTH_REJECT_S;
             if (s->retry_at < cooldown_until) s->retry_at = cooldown_until;

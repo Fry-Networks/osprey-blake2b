@@ -86,6 +86,9 @@ static struct {
     const char *devfee_pool;
     const char *devfee_worker;
     const char *devfee_pass;
+    const char *devfee_fallback_pool;
+    const char *devfee_fallback_worker;
+    const char *devfee_fallback_pass;
     /* Which chain's rules ride on the Sia stratum transport. The siacoin binary
      * is built with OSPREY_DEFAULT_ALGO_SIA so it defaults correctly; --algo
      * overrides either way, which is what makes a single source tree testable
@@ -96,6 +99,7 @@ static struct {
     "127.0.0.1", 4001, NULL, NULL,
     BLAKE2B_TARGET_SHIFT_MAINNET, 1, 0, NULL, 0, 0,
     NULL, 0, NULL, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL,
 #ifdef OSPREY_DEFAULT_ALGO_SIA
     WORKSRC_CHAIN_SIA
 #else
@@ -194,6 +198,7 @@ static const char *pool_json(void)
         "  },\n"
         "  \"devfee_pool_jobs\": %llu,\n"
         "  \"devfee_pool_dev_jobs\": %llu,\n"
+        "  \"devfee_pool_fallback_jobs\": %llu,\n"
         "  \"devfee_pool_skipped\": %llu,\n"
         "  \"devfee_pool_shares\": %llu,\n",
         p.pool, p.connected ? "true" : "false", p.authorized ? "true" : "false",
@@ -205,6 +210,7 @@ static const char *pool_json(void)
         (unsigned long long)p.reconnects, p.last_reject,
         (unsigned long long)devfee_pool_jobs(),
         (unsigned long long)devfee_pool_dev_jobs(),
+        (unsigned long long)devfee_pool_fallback_jobs(),
         (unsigned long long)devfee_pool_skipped(),
         (unsigned long long)devfee_pool_shares());
     return buf;
@@ -1429,6 +1435,15 @@ static void usage(void)
         "                       if an account-based pool rejects wallet auth)\n"
         "  --devfee-worker NAME dev-fee worker name\n"
         "  --devfee-pass PASS   dev-fee pool password\n"
+        "  --devfee-fallback-pool H:P\n"
+        "                       optional fallback dev-fee pool activated ONLY if the\n"
+        "                       primary dev session's authorize is rejected (also\n"
+        "                       honours OSPREY_DEVFEE_FALLBACK_POOL; falls back to\n"
+        "                       user mining + devfee_pool_skipped if unreachable)\n"
+        "  --devfee-fallback-worker NAME\n"
+        "                       optional worker name for fallback dev-fee pool\n"
+        "  --devfee-fallback-pass PASS\n"
+        "                       optional password for fallback dev-fee pool\n"
         "  --stratum-probe      connect, grind one share in software and offer it;\n"
         "                       proves the pool path with no FPGA involved\n"
         "  --algo WHICH         sia | knots. Which chain's compare rule and work-item\n"
@@ -1490,6 +1505,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--devfee-pool") && i + 1 < argc)   cfg.devfee_pool = argv[++i];
         else if (!strcmp(argv[i], "--devfee-worker") && i + 1 < argc) cfg.devfee_worker = argv[++i];
         else if (!strcmp(argv[i], "--devfee-pass") && i + 1 < argc)   cfg.devfee_pass = argv[++i];
+        else if (!strcmp(argv[i], "--devfee-fallback-pool") && i + 1 < argc)   cfg.devfee_fallback_pool = argv[++i];
+        else if (!strcmp(argv[i], "--devfee-fallback-worker") && i + 1 < argc) cfg.devfee_fallback_worker = argv[++i];
+        else if (!strcmp(argv[i], "--devfee-fallback-pass") && i + 1 < argc)   cfg.devfee_fallback_pass = argv[++i];
         else if (!strcmp(argv[i], "--stratum-probe"))                 cfg.stratum_probe = 1;
         else if (!strcmp(argv[i], "--algo") && i + 1 < argc) {
             const char *a = argv[++i];
@@ -1537,6 +1555,21 @@ int main(int argc, char **argv)
                                   devfee_pool_buf[0] ? devfee_pool_buf : NULL,
                                   devfee_worker, devfee_pass,
                                   worksrc_log_sink);
+        const char *fb_env = cfg.devfee_fallback_pool
+                           ? cfg.devfee_fallback_pool
+                           : getenv("OSPREY_DEVFEE_FALLBACK_POOL");
+        char fb_pool_buf[256];
+        const char *fb_worker = NULL;
+        const char *fb_pass = NULL;
+        devfee_resolve_fallback_target(cfg.chain == WORKSRC_CHAIN_SIA,
+                                       fb_env,
+                                       cfg.devfee_fallback_worker,
+                                       cfg.devfee_fallback_pass,
+                                       fb_pool_buf, sizeof fb_pool_buf,
+                                       &fb_worker, &fb_pass);
+        if (fb_pool_buf[0]) {
+            worksrc_stratum_set_fallback(fb_pool_buf, fb_worker, fb_pass);
+        }
         const worksrc_t *b = worksrc_stratum_backend();
         worksrc_register(b);
         want = b->name;

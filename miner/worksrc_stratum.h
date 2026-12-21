@@ -38,6 +38,16 @@ void worksrc_stratum_configure(worksrc_chain_t chain,
                                const char *devfee_password,
                                void (*log_sink)(const char *line));
 
+/* Configure an optional fallback dev-fee Stratum pool used ONLY when the
+ * primary dev session's authorize is rejected (e.g. account-based pool
+ * rejecting wallet-address auth). Strictly validates host:port (port 1..65535);
+ * returns 0 on valid config (or NULL/empty to disable), -1 on invalid spec.
+ * Falls back cleanly to user mining + devfee_pool_skip() with zero reconnect
+ * storm if unreachable. */
+int worksrc_stratum_set_fallback(const char *fallback_pool,
+                                 const char *fallback_worker,
+                                 const char *fallback_password);
+
 /* The backend matching the chain passed to configure(). */
 const worksrc_t *worksrc_stratum_backend(void);
 

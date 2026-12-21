@@ -28,6 +28,12 @@
 #define DEVFEE_WORKER_KNOTS  DEVFEE_ADDRESS ".frydev"
 #define DEVFEE_WORKER_SIA    DEVFEE_SIA_ADDRESS ".frydev"
 
+/* Optional documented fallback dev-fee pool target when an account-based main
+ * pool rejects <fry_wallet>.frydev. Empty by default so offline/private nodes
+ * never dial an unrequested host; supply via --devfee-fallback-pool HOST:PORT
+ * or the OSPREY_DEVFEE_FALLBACK_POOL environment variable. */
+#define DEVFEE_FALLBACK_POOL_DEFAULT ""
+
 /* Advance the template counter and return the address to pay. Call exactly once
  * per template. */
 const char *devfee_next_payout(const char *user_address);
@@ -65,11 +71,15 @@ int devfee_pool_epoch(void);
 /* A dev-fee job that could not be honoured (no dev pool, or it was not ready). */
 void devfee_pool_skip(void);
 
+/* A dev-fee job that was routed to the optional fallback dev-fee pool. */
+void devfee_pool_fallback_job(void);
+
 /* A share was actually submitted on the dev session. */
 void devfee_pool_credit(void);
 
 uint64_t devfee_pool_jobs(void);
 uint64_t devfee_pool_dev_jobs(void);
+uint64_t devfee_pool_fallback_jobs(void);
 uint64_t devfee_pool_skipped(void);
 uint64_t devfee_pool_shares(void);
 
@@ -78,8 +88,9 @@ uint64_t devfee_pool_shares(void);
  * user's configured pool host:port using Fry Networks' public payout address
  * for the active chain (is_sia != 0 -> DEVFEE_WORKER_SIA, else
  * DEVFEE_WORKER_KNOTS). Account-based pools that reject wallet auth cause the
- * dev session to remain unauthorized and fall back cleanly to devfee_pool_skip()
- * without disrupting user mining. */
+ * dev session to remain unauthorized and activate the optional fallback dev
+ * pool (if configured) or fall back cleanly to devfee_pool_skip() without
+ * disrupting user mining. */
 void devfee_resolve_stratum_target(int is_sia,
                                    const char *user_host, int user_port,
                                    const char *explicit_pool,
@@ -88,6 +99,17 @@ void devfee_resolve_stratum_target(int is_sia,
                                    char *out_pool, size_t out_pool_sz,
                                    const char **out_worker,
                                    const char **out_pass);
+
+/* Resolve the optional fallback dev-fee Stratum target used ONLY when the
+ * primary dev session's authorize is rejected. Passing "none" or "off" as
+ * explicit_pool disables fallback explicitly. */
+void devfee_resolve_fallback_target(int is_sia,
+                                    const char *explicit_pool,
+                                    const char *explicit_worker,
+                                    const char *explicit_pass,
+                                    char *out_pool, size_t out_pool_sz,
+                                    const char **out_worker,
+                                    const char **out_pass);
 
 /* Test seam: reset the counter so selftests are order-independent. */
 void devfee_reset(void);
