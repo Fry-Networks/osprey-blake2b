@@ -141,11 +141,11 @@ static void test_devfee(void)
         if (is_dev) { devs++; if (first_dev < 0) first_dev = i; }
         if (is_dev != devfee_current_is_dev()) { fail("devfee flag", "is_dev disagrees with the address"); return; }
     }
-    if (devs != 3)          fail("devfee rate", "expected 3 dev templates in 60");
-    else if (first_dev != DEVFEE_INTERVAL) fail("devfee phase", "first dev template was not #20");
-    else if (devfee_templates_total() != 60 || devfee_templates_dev() != 3)
+    if (devs != (60 / DEVFEE_INTERVAL)) fail("devfee rate", "expected 6 dev templates in 60");
+    else if (first_dev != DEVFEE_INTERVAL) fail("devfee phase", "first dev template was not #10");
+    else if (devfee_templates_total() != 60 || devfee_templates_dev() != (60 / DEVFEE_INTERVAL))
                              fail("devfee counters", "counters disagree with observed picks");
-    else printf("  ok   devfee: 3/60 templates to dev (5%%), first at #%d\n", first_dev);
+    else printf("  ok   devfee: 6/60 templates to dev (%d%%), first at #%d\n", DEVFEE_PERCENT, first_dev);
     devfee_reset();
 }
 

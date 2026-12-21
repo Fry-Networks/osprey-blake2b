@@ -51,7 +51,16 @@ blake2b_host: $(SRC) $(HDR)
 golden: blake2b_host
 	./blake2b_host --selftest vectors
 
-clean:
-	rm -f blake2b blake2b_host siacoin siacoin_host
+DEVFEE_TEST_SRC := selftest_devfee10.c devfee.c bech32.c stratum.c sia_stratum.c \
+                   worksrc.c worksrc_stratum.c work_item.c sha256.c blake2b.c dns.c
 
-.PHONY: all host golden clean
+selftest_devfee10_host: $(DEVFEE_TEST_SRC) $(HDR)
+	$(HOSTCC) $(CFLAGS) -o $@ $(DEVFEE_TEST_SRC) -pthread
+
+test-devfee10: selftest_devfee10_host
+	./selftest_devfee10_host
+
+clean:
+	rm -f blake2b blake2b_host siacoin siacoin_host selftest_devfee10_host
+
+.PHONY: all host golden test-devfee10 clean

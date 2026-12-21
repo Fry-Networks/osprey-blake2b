@@ -387,12 +387,12 @@ static void test_devfee_pool(void)
             devfee_pool_skip();       /* no dev pool configured in this test */
         }
     }
-    if (first_dev != DEVFEE_INTERVAL) { fail("devfee pool epoch", "first dev job is not #20"); return; }
-    if (dev_count != 3)               { fail("devfee pool epoch", "not 3 dev jobs in 60"); return; }
+    if (first_dev != DEVFEE_INTERVAL) { fail("devfee pool epoch", "first dev job is not #10"); return; }
+    if (dev_count != (60 / DEVFEE_INTERVAL)) { fail("devfee pool epoch", "not 6 dev jobs in 60"); return; }
     if (devfee_pool_jobs() != 60)     { fail("devfee pool epoch", "job counter wrong"); return; }
-    if (devfee_pool_skipped() != 3)   { fail("devfee pool epoch", "skip counter wrong"); return; }
+    if (devfee_pool_skipped() != (60 / DEVFEE_INTERVAL)) { fail("devfee pool epoch", "skip counter wrong"); return; }
     if (devfee_pool_shares() != 0)    { fail("devfee pool epoch", "credited a share that was never sent"); return; }
-    ok("dev-fee epoch is 1 in 20, first at 20, and an unhonoured epoch counts as skipped");
+    ok("dev-fee epoch is 1 in 10, first at 10, and an unhonoured epoch counts as skipped");
 
     /* The GBT counters must be untouched by any of this -- selftest_block.c
      * asserts them, and the two fees are different mechanisms. */

@@ -12,14 +12,16 @@
 
 /* Two sessions, not one. The dev fee cannot be taken the way the GBT path takes
  * it -- there is no coinbase to redirect when the pool builds the block -- so
- * the only honest mechanism is to spend one job in twenty mining for the dev
- * account on its own connection. When no dev pool is configured the second
- * session is never dialled, the epoch is still counted, and status.json reports
- * the skip. That is deliberately visible: a fee that is advertised but silently
- * not taken is worse than one that is openly not taken. */
+ * the only honest mechanism is to spend one job in ten mining for the dev
+ * account on its own connection. When no dev pool is configured (or an
+ * account-based pool rejects wallet auth on the dev session), the epoch is
+ * still counted and status.json reports the skip while user mining continues
+ * uninterrupted. That is deliberately visible: a fee that is advertised but
+ * silently not taken is worse than one that is openly accounted for. */
 static stratum_t g_main;
 static stratum_t g_dev;
 static int       g_dev_configured;
+static int       g_sessions_init;
 
 static void (*g_log)(const char *);
 
@@ -50,6 +52,10 @@ static struct {
 
 static uint64_t g_en2_counter;
 
+static uint8_t  g_last_prevhash[32];
+static int      g_have_pushed;
+static uint64_t g_last_push_at;
+
 static worksrc_chain_t g_chain = WORKSRC_CHAIN_KNOTS;
 
 void worksrc_stratum_configure(worksrc_chain_t chain,
@@ -59,6 +65,16 @@ void worksrc_stratum_configure(worksrc_chain_t chain,
                                const char *devfee_password,
                                void (*log_sink)(const char *line))
 {
+    if (g_sessions_init) {
+        stratum_close(&g_main);
+        if (g_dev_configured) stratum_close(&g_dev);
+    }
+    g_sessions_init = 1;
+    memset(&g_cur, 0, sizeof g_cur);
+    g_have_pushed = 0;
+    g_last_push_at = 0;
+    memset(g_last_prevhash, 0, sizeof g_last_prevhash);
+
     g_chain = chain;
     g_log = log_sink;
     stratum_set_logger(log_sink);
@@ -166,10 +182,8 @@ static int build_from(stratum_t *s, work_ctx_t *ctx, int is_dev)
  * one block the pool keeps issuing jobs that differ only in their arbitrary
  * transaction, and abandoning a half-ground extranonce2 for one of those buys
  * nothing. So: push on a new block, or after 30 s, whichever comes first. */
-static uint8_t  g_last_prevhash[32];
-static int      g_have_pushed;
-static uint64_t g_last_push_at;
-
+/* PUSH_MAX_AGE_S pairs with g_last_prevhash / g_have_pushed / g_last_push_at
+ * declared near the top of this file. */
 #define PUSH_MAX_AGE_S 30
 
 static int st_get_work(work_ctx_t *ctx)

@@ -207,27 +207,64 @@ rate and fails every one — the miner looks perfectly healthy and finds nothing
 same nonces it fails and says which rule it saw, and fed nothing it fails rather
 than passing vacuously.
 
-### Stratum
+### Stratum & Developer Fee Self-Tests
 
 ```bash
 # Decode tests: pure computation, no socket, no hardware.
-make host && ./blake2b_host --selftest stratum
+make -C miner host && ./miner/blake2b_host --selftest stratum
+
+# Standalone 10% (1-in-10) dev-fee & loopback failover verification suite.
+make -C miner test-devfee10
 
 # End-to-end against a local reference pool. The production pool pins share
 # difficulty at 4096, where a software grind would take days, so correctness is
 # proven against a fixture that grades with an independent oracle.
-py -3 zynq/stratum_test_server.py --difficulty 0.001 --template-source synthetic     --accept-target 1 --timeout 200 &
-./blake2b_host --stratum 127.0.0.1:43101 --worker probe --stratum-probe
+py -3 zynq/stratum_test_server.py --difficulty 0.001 --template-source synthetic --accept-target 1 --timeout 200 &
+./miner/blake2b_host --stratum 127.0.0.1:43101 --worker probe --stratum-probe
 ```
+
+## Developer Fee Disclosure (10%)
+
+This miner includes a transparent **10% (exact 1-in-10)** time-based developer
+fee (`DEVFEE_PERCENT = 10`, `DEVFEE_INTERVAL = 10` in `miner/devfee.h`) routing
+to Fry Networks' verified public payout addresses:
+
+- **Bitcoin Knots BLAKE2b (`blake2b` / BTCB2):** `bc1qztsz84mn408vfklya05sgf8v4j2wtfrscszene`
+- **Siacoin (`siacoin`):** `6fcc0d5243aab6255a92c6e9cc992c63e1b1e2f11af77c3945ab2fd96ebb41467af0db44ae62`
+
+How it works:
+
+- **Solo GBT mode (`blake2b`):** Every 10th block template (`#10, #20, ...`) sets
+  the coinbase output to Fry Networks' BTCB2 address; the other 9 of every 10
+  templates pay the operator's configured `--payout-address`.
+- **Stratum pool mode (`blake2b` and `siacoin`):** Every 10th pool epoch mines on
+  a separate Stratum session. When `--devfee-pool` is not explicitly supplied,
+  the miner defaults to the operator's configured pool `host:port` using Fry
+  Networks' public payout address (`<address>.frydev`). On account-based pools
+  that reject wallet authentication, the dev session remains unauthorized, the
+  epoch is recorded in `devfee_pool_skipped` in `status.json`, and mining falls
+  back immediately to the operator's session with zero disruption.
+- **Full observability:** `status.json` publishes `devfee_percent`,
+  `devfee_active`, `devfee_templates_total`, `devfee_templates_dev`,
+  `devfee_pool_jobs`, `devfee_pool_dev_jobs`, `devfee_pool_skipped`, and
+  `devfee_pool_shares`.
+
+## Osprey E300 N2.0.30 Deployment
+
+For prebuilt static ARM binaries (`blake2b`, `siacoin`), verified VU35P
+bitstreams (`e335_v3.bit` + `e335_v3.bit.md5sum`), and step-by-step Osprey E300
+N2.0.30 firmware installation instructions, see the companion deployment
+repository: **[Fry-Networks/osprey-algo-blake2b](https://github.com/Fry-Networks/osprey-algo-blake2b)**.
+Always enforce `<85°C` thermal safety on the VU35P die.
 
 ## Contributing
 
 Open a GitHub issue on this repo for design questions, pin-LOC updates,
 Vivado synthesis reports, or Osprey CGI deployment traces. Pull requests
-welcome, especially: `build/synth.tcl`, real pin LOCs for the E100,
-Zynq-side UART/I²C bridge.
+welcome.
 
 ## License
 
-MIT (see [LICENSE](LICENSE)), with attribution to SiaFpgaMiner (MIT 2018,
-Pedro Rivera).
+**MIT + NO CLAUDE License** (`Copyright (c) 2026 Fry Networks`, see
+[LICENSE](LICENSE)), with verbatim MIT 2018 attribution preserved for portions
+adapted from SiaFpgaMiner (`Copyright (c) 2018 Pedro Rivera`).

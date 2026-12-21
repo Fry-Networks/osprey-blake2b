@@ -74,7 +74,7 @@ static struct {
     unsigned    target_shift;   /* extra left-shift to inflate the target for bring-up */
     int         dry_run;        /* don't submit */
     int         synthetic;      /* build work locally instead of calling getblocktemplate */
-    const char *payout_address; /* where block rewards go; dev fee overrides 1 in 20 */
+    const char *payout_address; /* where block rewards go; dev fee overrides 1 in 10 */
     int         submit_test;    /* build a real block and offer it to the node */
     int         stratum_probe;  /* connect, grind one share in software, offer it */
     /* Pool mining. Absent --stratum the miner behaves exactly as before: the
@@ -169,13 +169,13 @@ static void logf_line(const char *fmt, ...)
 /* The pool section of status.json, or "" in solo mode.
  *
  * The dev-fee numbers here are deliberately four separate counters rather than
- * one percentage. In pool mode the fee is taken by mining one job in twenty for
- * the developer's own pool account, and when no dev pool is configured that job
- * cannot be redirected -- so "scheduled" and "actually mined" are different
- * numbers, and collapsing them would report a fee that is not being taken. This
- * file is served unauthenticated over HTTP and is the only window into the box;
- * a number that quietly means something other than what it says is worse here
- * than a missing one. */
+ * one percentage. In pool mode the fee is taken by mining one job in ten for
+ * the developer's own pool account, and when the dev session cannot authorize
+ * that job cannot be redirected -- so "scheduled" and "actually mined" are
+ * different numbers, and collapsing them would report a fee that is not being
+ * taken. This file is served unauthenticated over HTTP and is the only window
+ * into the box; a number that quietly means something other than what it says
+ * is worse here than a missing one. */
 static const char *pool_json(void)
 {
     static char buf[1024];
@@ -1424,8 +1424,9 @@ static void usage(void)
         "  --worker NAME        pool worker name\n"
         "  --pool-pass PASS     visible in /proc/<pid>/cmdline; prefer --pool-pass-env\n"
         "  --pool-pass-env VAR  read the pool password from environment VAR\n"
-        "  --devfee-pool H:P    dev-fee pool for the 1-in-%d job; empty = fee counted,\n"
-        "                       reported, and NOT taken\n"
+        "  --devfee-pool H:P    dev-fee pool for the 1-in-%d job (default: user pool\n"
+        "                       with Fry Networks' public payout address; skips cleanly\n"
+        "                       if an account-based pool rejects wallet auth)\n"
         "  --devfee-worker NAME dev-fee worker name\n"
         "  --devfee-pass PASS   dev-fee pool password\n"
         "  --stratum-probe      connect, grind one share in software and offer it;\n"
@@ -1521,11 +1522,20 @@ int main(int argc, char **argv)
     worksrc_register(&g_worksrc_synthetic);
     const char *want = cfg.synthetic ? "synthetic" : "gbt";
     if (cfg.stratum_host) {
+        char devfee_pool_buf[256];
+        const char *devfee_worker = NULL;
+        const char *devfee_pass = NULL;
+        devfee_resolve_stratum_target(cfg.chain == WORKSRC_CHAIN_SIA,
+                                      cfg.stratum_host, cfg.stratum_port,
+                                      cfg.devfee_pool, cfg.devfee_worker, cfg.devfee_pass,
+                                      devfee_pool_buf, sizeof devfee_pool_buf,
+                                      &devfee_worker, &devfee_pass);
         worksrc_stratum_configure((worksrc_chain_t)cfg.chain,
                                   cfg.stratum_host, cfg.stratum_port,
                                   cfg.worker ? cfg.worker : "osprey",
                                   cfg.pool_pass,
-                                  cfg.devfee_pool, cfg.devfee_worker, cfg.devfee_pass,
+                                  devfee_pool_buf[0] ? devfee_pool_buf : NULL,
+                                  devfee_worker, devfee_pass,
                                   worksrc_log_sink);
         const worksrc_t *b = worksrc_stratum_backend();
         worksrc_register(b);

@@ -64,6 +64,7 @@ reports/publish-audit.json
 *.bak.*
 miner/siacoin
 miner/siacoin_host
+miner/selftest_devfee10_host
 sia_pairs.txt
 src/sia/ghdl-work/
 

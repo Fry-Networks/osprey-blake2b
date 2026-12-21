@@ -8,20 +8,25 @@
 #ifndef OSPREY_DEVFEE_H
 #define OSPREY_DEVFEE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
-#define DEVFEE_PERCENT  5
-#define DEVFEE_INTERVAL 20                 /* 1 in 20 == 5% */
+#define DEVFEE_PERCENT  10
+#define DEVFEE_INTERVAL 10                 /* 1 in 10 == 10% */
 
 /* Fry Networks, BTCB2 (BLAKE2b Knots fork). Verified bech32: hrp bc, witness
  * v0, program 12e023d773abcec4dbe4ebe90424ecac94e5a470. */
 #define DEVFEE_ADDRESS  "bc1qztsz84mn408vfklya05sgf8v4j2wtfrscszene"
 
-/* Siacoin payout for a future Sia bitstream. Metadata only -- nothing in this
- * miner spends it, and it is NOT a bech32 address, so it must never be fed to
- * the coinbase builder. */
+/* Fry Networks, Siacoin payout address (76-char hex unlock hash + checksum).
+ * NOT a bech32 address -- never feed to the Knots coinbase builder. */
 #define DEVFEE_SIA_ADDRESS \
     "6fcc0d5243aab6255a92c6e9cc992c63e1b1e2f11af77c3945ab2fd96ebb41467af0db44ae62"
+
+/* Default public Stratum worker identities for address-based pools when no
+ * explicit --devfee-worker is provided. */
+#define DEVFEE_WORKER_KNOTS  DEVFEE_ADDRESS ".frydev"
+#define DEVFEE_WORKER_SIA    DEVFEE_SIA_ADDRESS ".frydev"
 
 /* Advance the template counter and return the address to pay. Call exactly once
  * per template. */
@@ -67,6 +72,22 @@ uint64_t devfee_pool_jobs(void);
 uint64_t devfee_pool_dev_jobs(void);
 uint64_t devfee_pool_skipped(void);
 uint64_t devfee_pool_shares(void);
+
+/* Resolve the effective dev-fee Stratum pool/worker/password when pool mode is
+ * active. Absent an explicit --devfee-pool / --devfee-worker, defaults to the
+ * user's configured pool host:port using Fry Networks' public payout address
+ * for the active chain (is_sia != 0 -> DEVFEE_WORKER_SIA, else
+ * DEVFEE_WORKER_KNOTS). Account-based pools that reject wallet auth cause the
+ * dev session to remain unauthorized and fall back cleanly to devfee_pool_skip()
+ * without disrupting user mining. */
+void devfee_resolve_stratum_target(int is_sia,
+                                   const char *user_host, int user_port,
+                                   const char *explicit_pool,
+                                   const char *explicit_worker,
+                                   const char *explicit_pass,
+                                   char *out_pool, size_t out_pool_sz,
+                                   const char **out_worker,
+                                   const char **out_pass);
 
 /* Test seam: reset the counter so selftests are order-independent. */
 void devfee_reset(void);
