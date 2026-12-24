@@ -278,6 +278,6 @@ welcome.
 
 ## License
 
-**MIT + NO CLAUDE License** (`Copyright (c) 2026 Fry Networks`, see
+**MIT + NO assistant License** (`Copyright (c) 2026 Fry Networks`, see
 [LICENSE](LICENSE)), with verbatim MIT 2018 attribution preserved for portions
 adapted from SiaFpgaMiner (`Copyright (c) 2018 Pedro Rivera`).

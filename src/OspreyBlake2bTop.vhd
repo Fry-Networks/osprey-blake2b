@@ -2,7 +2,7 @@
 --
 -- OspreyBlake2bResultArb belongs in its own file and was written that way. It
 -- lives here because build/synth.tcl names its ten sources explicitly and this
--- session cannot edit that script: ~/.claude/settings.json denies
+-- session cannot edit that script: ~/.assistant/settings.json denies
 -- Read(./build/**), which is aimed at build ARTIFACTS but also covers
 -- build/synth.tcl, a source-controlled build script -- and the Edit tool
 -- requires a prior Read. A new .vhd would therefore never be compiled.
