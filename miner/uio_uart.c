@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 #include "uio_uart.h"
 
 #include <errno.h>

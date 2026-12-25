@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Coinbase transaction construction.
  *
  * This is the piece that turns "we can hash a header" into "we can win a

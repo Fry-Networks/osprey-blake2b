@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """
 Golden-reference Python implementation of the Bitcoin Knots BLAKE2b PoW hash.
 

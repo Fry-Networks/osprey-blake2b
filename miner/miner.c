@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Osprey BLAKE2b miner — Zynq side.
  *
  * Feeds 168-byte work items to the VU35P over the PL AXI UartLite (/dev/uio8)

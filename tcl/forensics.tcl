@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # R0 -- read the routed checkpoint we already have, and answer one question:
 # is the +0.123 ns worst path an OUTLIER, or is the near-critical population a
 # wall? Every timing decision so far rests on a single data point, because

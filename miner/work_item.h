@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Knots v2 header -> 168-byte FPGA work item, and the 17-byte reply.
  *
  * This file is a transcription of zynq/build_work_item.py and must stay

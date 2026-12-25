@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: MIT
+-- SPDX-FileCopyrightText: 2026 Fry Networks
 -- Copyright (c) 2026, Fry Networks. MIT.
 --
 -- tb_uart_tx_baud.vhd

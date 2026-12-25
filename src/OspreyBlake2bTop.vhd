@@ -1,16 +1,12 @@
+-- SPDX-License-Identifier: MIT
+-- SPDX-FileCopyrightText: 2026 Fry Networks
 -- NOTE ON WHY THIS FILE CARRIES TWO DESIGN UNITS.
 --
--- OspreyBlake2bResultArb belongs in its own file and was written that way. It
--- lives here because build/synth.tcl names its ten sources explicitly and this
--- session cannot edit that script: ~/.assistant/settings.json denies
--- Read(./build/**), which is aimed at build ARTIFACTS but also covers
--- build/synth.tcl, a source-controlled build script -- and the Edit tool
--- requires a prior Read. A new .vhd would therefore never be compiled.
---
--- VHDL allows several design units per file, and synth.tcl reads
--- OspreyBlake2bTop.vhd before OspreyBlake2bUartTop.vhd, so the arbiter is
--- analysed before the entity that instantiates it. If the deny is ever lifted,
--- split this back out and add it to the source list -- nothing else changes.
+-- OspreyBlake2bResultArb is co-located here because build/synth.tcl enumerates
+-- its HDL sources explicitly and analyzes OspreyBlake2bTop.vhd before
+-- OspreyBlake2bUartTop.vhd, so the arbiter is compiled ahead of the entity
+-- that instantiates it. If split into a separate file later, add that file to
+-- build/synth.tcl ahead of OspreyBlake2bUartTop.vhd.
 
 -- Copyright (c) 2026, Fry Networks. MIT.
 --

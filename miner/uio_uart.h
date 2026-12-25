@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* AXI UART Lite over UIO.
  *
  * The Zynq PL exposes three UartLite cores at 0x42c0_0000 / 0x42c1_0000 /

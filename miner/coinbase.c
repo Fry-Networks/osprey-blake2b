@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 #include "coinbase.h"
 #include "bech32.h"
 #include "sha256.h"

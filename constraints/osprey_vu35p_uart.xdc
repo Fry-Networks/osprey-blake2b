@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 #-----------------------------------------------------------------------------
 # Osprey (plain VU35P) — constraints for OspreyBlake2bUartTop
 #

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """Grade WHICH WORD OspreyBlake2bStage4Core compares against the target.
 
 zynq/check_stage4_pairs.py grades the word the core REPORTS. That is a different

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Sia-dialect stratum job -> Osprey stage messages.
  *
  * Pure functions, no sockets and no globals, so selftest_stratum.c can drive

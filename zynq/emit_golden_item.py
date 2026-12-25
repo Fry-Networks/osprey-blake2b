@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """Emit the canonical 168-byte work item as hex, for diffing against
 `miner/blake2b_host --dump-item`.
 

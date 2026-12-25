@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # Reproducible cross-toolchain for the Osprey miner binaries.
 #
 # FryStation has no C compiler at all, and the device is 32-bit ARM armhf running

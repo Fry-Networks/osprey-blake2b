@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Stratum v1 client, Sia dialect.
  *
  * The Osprey's configured pool speaks the Sia flavour of Stratum v1 -- the one

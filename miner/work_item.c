@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 #include "work_item.h"
 #include "sha256.h"
 #include "blake2b.h"

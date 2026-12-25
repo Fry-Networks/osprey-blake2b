@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Time-based developer fee.
  *
  * Every DEVFEE_INTERVAL-th template is mined to the developer address instead of

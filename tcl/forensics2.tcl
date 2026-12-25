@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # R0b -- the number that decides the clock ceiling.
 #
 # R0 showed all 244 near-critical paths are one of three structures, and all

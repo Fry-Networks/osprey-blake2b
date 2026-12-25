@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 #include "worksrc_stratum.h"
 #include "sia_stratum.h"
 #include "stratum.h"

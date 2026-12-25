@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* SHA-256 + Bitcoin tagged hash.
  *
  * Core transform is the public-domain implementation style of Brad Conte

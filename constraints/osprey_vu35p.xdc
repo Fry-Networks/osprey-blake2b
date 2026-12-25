@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # =============================================================================
 # osprey_vu35p.xdc  --  Constraints for the Osprey E100 (VU35P) Blake2b bitstream
 # =============================================================================
