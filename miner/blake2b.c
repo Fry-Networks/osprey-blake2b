@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* BLAKE2b per RFC 7693. Reference-style implementation, correctness over speed —
  * this only runs once per reported candidate, not in any hot loop. */
 #include "blake2b.h"

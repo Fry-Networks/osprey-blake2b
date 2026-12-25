@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* bech32 / bech32m address decoding, enough to turn a payout address into a
  * scriptPubKey.
  *

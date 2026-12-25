@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # R1 -- full flow with the broadcast trunk, implementation directives and a
 # post-route phys_opt_design pass. Exploration rung: NO bitstream.
 #

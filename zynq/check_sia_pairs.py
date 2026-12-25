@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """Grade the (nonce, hash) pairs tb_sia_core dumps, against Siacoin's rule.
 
 The Sia core and the Knots core differ in exactly one place -- which BLAKE2b

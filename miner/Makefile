@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # Osprey BLAKE2b miner.
 #
 # The Zynq is 32-bit ARM armhf (loader ELF: EI_CLASS=1, e_machine=0x28,

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """Grade the (nonce, hash) pairs dumped by tb/tb_stage4_prefilter.vhd.
 
 The bench runs OspreyBlake2bStage4Core with TargetTop64 = MAX so that every

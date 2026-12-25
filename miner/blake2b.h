@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* BLAKE2b (RFC 7693), unkeyed, configurable digest length.
  *
  * Host-side verification only. The FPGA does the production hashing; this exists

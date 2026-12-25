@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: MIT
+-- SPDX-FileCopyrightText: 2026 Fry Networks
 -- NOTE ON WHY THIS FILE CARRIES TWO DESIGN UNITS.
 --
 -- OspreyBlake2bResultArb belongs in its own file and was written that way. It

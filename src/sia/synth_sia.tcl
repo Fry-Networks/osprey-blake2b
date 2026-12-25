@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 # Vivado build for the Siacoin bitstream (Osprey E100, VU35P).
 #
 #   vivado -mode batch -source src/sia/synth_sia.tcl -tclargs xcvu35p-fsvh2104-2-e

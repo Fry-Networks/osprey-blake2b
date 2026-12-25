@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 #-----------------------------------------------------------------------------
 # Osprey E100 (VU35P) BLAKE2b mining pipeline — Vivado batch synthesis
 #

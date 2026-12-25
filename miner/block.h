@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Full block serialisation for submitblock.
  *
  * This chain is NOT legacy Bitcoin. Its v2 header is 164 bytes, carrying

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """Golden-reference decoder for Sia-style Stratum v1, mapped onto the FPGA's
 stage-3 / stage-4 messages.
 

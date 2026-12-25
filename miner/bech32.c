@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* bech32 / bech32m decoding. See bech32.h for why the checksum is mandatory. */
 
 #include "bech32.h"

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Pluggable work source.
  *
  * docs/DATUM.md describes this seam and why it is the right one: the miner

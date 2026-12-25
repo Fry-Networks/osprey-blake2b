@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* MSG_NOSIGNAL and TCP_NODELAY: a SIGPIPE on a dropped pool connection would
  * kill a miner that is otherwise perfectly able to reconnect. */
 #define _GNU_SOURCE

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+/* SPDX-FileCopyrightText: 2026 Fry Networks */
 /* Stratum work source: the worksrc.h backend that drives stratum.c. */
 #ifndef WORKSRC_STRATUM_H
 #define WORKSRC_STRATUM_H

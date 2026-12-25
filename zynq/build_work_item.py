@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Fry Networks
 """
 Build the 168-byte UART work item that OspreyBlake2bUartTop expects, from a
 Bitcoin Knots block template, and prove it is correct against the golden
